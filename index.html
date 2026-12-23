@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Заявка в HelpDesk</title>
+<meta name="claude:search" content="Сайт для подачи заявок в службу HelpDesk системного администратора: форма с категорией проблемы, приоритетом и описанием, генерация номера заявки и копирование текста заявки.">
+<style>
+:root{
+  --bg:#f4f6fa;--card:#ffffff;--text:#1d2433;--muted:#667085;--line:#d9dee8;
+  --accent:#2563eb;--accent-h:#1d4ed8;--ok:#15803d;--ok-bg:#ecfdf3;--err:#c81e1e;--chip:#eef2ff;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1420;--card:#171e2e;--text:#e6e9f2;--muted:#9aa4b8;--line:#2a3347;
+    --accent:#4f8cff;--accent-h:#3b78f0;--ok:#4ade80;--ok-bg:#132a1d;--err:#f87171;--chip:#1f2940;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1420;--card:#171e2e;--text:#e6e9f2;--muted:#9aa4b8;--line:#2a3347;
+  --accent:#4f8cff;--accent-h:#3b78f0;--ok:#4ade80;--ok-bg:#132a1d;--err:#f87171;--chip:#1f2940;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+body{padding:env(safe-area-inset-top,0px) 16px env(safe-area-inset-bottom,0px)}
+.wrap{max-width:680px;margin:0 auto;padding:32px 0 48px}
+header h1{margin:0 0 6px;font-size:1.6rem}
+header p{margin:0;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px;margin-top:24px}
+.grid{display:grid;gap:16px;grid-template-columns:1fr 1fr}
+@media (max-width:560px){.grid{grid-template-columns:1fr}}
+.field{display:flex;flex-direction:column;gap:6px}
+.field.full{grid-column:1/-1}
+label{font-weight:600;font-size:.95rem}
+.req{color:var(--err)}
+input,select,textarea{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+textarea{min-height:120px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+.hint{font-size:.85rem;color:var(--muted)}
+.error{color:var(--err);font-size:.85rem;min-height:0}
+.invalid{border-color:var(--err)!important}
+.prio{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media (max-width:560px){.prio{grid-template-columns:repeat(2,1fr)}}
+.prio input{position:absolute;opacity:0;pointer-events:none}
+.prio label{display:block;text-align:center;border:1px solid var(--line);border-radius:10px;padding:10px 6px;font-weight:500;cursor:pointer;background:var(--bg);font-size:.9rem}
+.prio input:checked + label{border-color:var(--accent);background:var(--chip);color:var(--accent)}
+.prio input:focus-visible + label{outline:2px solid var(--accent)}
+.check{display:flex;gap:10px;align-items:center;font-weight:500}
+.check input{width:18px;height:18px;padding:0}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:20px;align-items:center}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 20px;cursor:pointer;background:var(--accent);color:#fff;text-decoration:none;display:inline-block;text-align:center}
+button:hover,.btn:hover{background:var(--accent-h)}
+.btn.ghost,button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
+.btn.ghost:hover,button.ghost:hover{background:var(--chip)}
+#success{display:none}
+.ok-badge{display:inline-block;background:var(--ok-bg);color:var(--ok);font-weight:600;border-radius:999px;padding:4px 12px;font-size:.9rem}
+.ticket{font-size:1.6rem;font-weight:700;letter-spacing:.5px;margin:14px 0 4px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 16px;margin:18px 0;}
+dt{color:var(--muted)}
+dd{margin:0;word-break:break-word}
+.toast{margin-top:12px;color:var(--ok);font-size:.9rem;min-height:1.2em}
+.note{margin-top:20px;font-size:.85rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Служба HelpDesk</h1>
+    <p>Опишите проблему, и системный администратор свяжется с вами. Поля со звёздочкой обязательны.</p>
+  </header>
+
+  <!-- ФОРМА -->
+  <main id="formView" class="card">
+    <form id="f" novalidate>
+      <div class="grid">
+        <div class="field">
+          <label for="name">ФИО <span class="req">*</span></label>
+          <input id="name" name="name" autocomplete="name" placeholder="Иванов Иван Иванович">
+          <div class="error" data-for="name"></div>
+        </div>
+        <div class="field">
+          <label for="dept">Отдел / подразделение</label>
+          <input id="dept" name="dept" placeholder="Бухгалтерия">
+        </div>
+        <div class="field">
+          <label for="email">Email <span class="req">*</span></label>
+          <input id="email" name="email" type="email" autocomplete="email" placeholder="ivanov@company.ru">
+          <div class="error" data-for="email"></div>
+        </div>
+        <div class="field">
+          <label for="phone">Телефон</label>
+          <input id="phone" name="phone" type="tel" autocomplete="tel" placeholder="+7 900 000-00-00">
+        </div>
+        <div class="field">
+          <label for="category">Категория проблемы <span class="req">*</span></label>
+          <select id="category" name="category">
+            <option value="">— выберите —</option>
+            <option>Компьютер / ноутбук</option>
+            <option>Принтер / МФУ / сканер</option>
+            <option>Сеть / интернет / Wi-Fi</option>
+            <option>Электронная почта</option>
+            <option>Установка или работа ПО</option>
+            <option>Учётная запись / пароль / доступ</option>
+            <option>VPN / удалённый доступ</option>
+            <option>Телефония / видеоконференции</option>
+            <option>Другое</option>
+          </select>
+          <div class="error" data-for="category"></div>
+        </div>
+        <div class="field">
+          <label for="location">Кабинет / местоположение</label>
+          <input id="location" name="location" placeholder="Офис 3, кабинет 412">
+        </div>
+
+        <div class="field full">
+          <span class="label" style="font-weight:600;font-size:.95rem">Приоритет</span>
+          <div class="prio" role="radiogroup" aria-label="Приоритет">
+            <input type="radio" id="p1" name="priority" value="Низкий">
+            <label for="p1">Низкий</label>
+            <input type="radio" id="p2" name="priority" value="Обычный" checked>
+            <label for="p2">Обычный</label>
+            <input type="radio" id="p3" name="priority" value="Высокий">
+            <label for="p3">Высокий</label>
+            <input type="radio" id="p4" name="priority" value="Критичный">
+            <label for="p4">Критичный</label>
+          </div>
+          <div class="hint">Критичный — работа полностью остановлена.</div>
+        </div>
+
+        <div class="field full">
+          <label for="desc">Описание проблемы <span class="req">*</span></label>
+          <textarea id="desc" name="desc" placeholder="Что произошло, когда началось, какие действия уже предпринимались, текст ошибки (если есть)"></textarea>
+          <div class="error" data-for="desc"></div>
+        </div>
+
+        <div class="field full">
+          <label class="check"><input type="checkbox" id="blocked" name="blocked"> Я не могу продолжать работу</label>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="submit">Отправить заявку</button>
+        <button type="reset" class="ghost" id="resetBtn">Очистить</button>
+      </div>
+    </form>
+  </main>
+
+  <!-- УСПЕХ -->
+  <section id="success" class="card" aria-live="polite">
+    <span class="ok-badge">Заявка принята</span>
+    <div class="ticket" id="ticketNo"></div>
+    <div class="hint">Сохраните номер заявки для уточнения статуса.</div>
+    <dl id="summary"></dl>
+    <div class="actions">
+      <button type="button" id="copyBtn">Скопировать текст заявки</button>
+      <a class="btn ghost" id="mailBtn" href="#">Отправить по email</a>
+      <button type="button" class="ghost" id="newBtn">Новая заявка</button>
+    </div>
+    <div class="toast" id="toast"></div>
+  </section>
+
+  <p class="note">Email службы поддержки задаётся в константе SUPPORT_EMAIL в коде страницы.</p>
+</div>
+
+<script>
+const SUPPORT_EMAIL = "fazlutdinov.rustam@gmail.com";
+const API_URL = "https://script.google.com/macros/s/AKfycbz9DjOP3_pTxccgNjwlVXgfihpLfUcT4ZDBdENYPEiqBwe7Sv1doEMFvHoPE_vkDRCK-g/exec";
+
+const $ = (id) => document.getElementById(id);
+const form = $("f");
+const formView = $("formView");
+const successView = $("success");
+const toast = $("toast");
+let lastText = "";
+let lastMailto = "";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function setError(field, msg) {
+  const el = form.elements[field];
+  const box = document.querySelector(`[data-for="${field}"]`);
+  if (el) el.classList.toggle("invalid", !!msg);
+  if (box) box.textContent = msg || "";
+}
+
+function validate(data) {
+  let ok = true;
+  const rules = {
+    name:     [data.name.trim().length >= 3, "Укажите ФИО"],
+    email:    [EMAIL_RE.test(data.email.trim()), "Введите корректный email"],
+    category: [data.category !== "", "Выберите категорию"],
+    desc:     [data.desc.trim().length >= 10, "Опишите проблему (не менее 10 символов)"],
+  };
+  for (const [field, [valid, msg]] of Object.entries(rules)) {
+    setError(field, valid ? "" : msg);
+    if (!valid) ok = false;
+  }
+  return ok;
+}
+
+function readForm() {
+  const fd = new FormData(form);
+  return {
+    name: fd.get("name") || "",
+    dept: fd.get("dept") || "",
+    email: fd.get("email") || "",
+    phone: fd.get("phone") || "",
+    category: fd.get("category") || "",
+    location: fd.get("location") || "",
+    priority: fd.get("priority") || "Обычный",
+    desc: fd.get("desc") || "",
+    blocked: form.elements["blocked"].checked,
+  };
+}
+
+function makeTicketNo() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const stamp = `${String(d.getFullYear()).slice(2)}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  const rnd = String(Math.floor(1000 + Math.random() * 9000));
+  return `HD-${stamp}-${rnd}`;
+}
+
+function buildText(t, data) {
+  const lines = [
+    `Заявка ${t}`,
+    `Дата: ${new Date().toLocaleString("ru-RU")}`,
+    `ФИО: ${data.name}`,
+    data.dept && `Отдел: ${data.dept}`,
+    `Email: ${data.email}`,
+    data.phone && `Телефон: ${data.phone}`,
+    `Категория: ${data.category}`,
+    data.location && `Местоположение: ${data.location}`,
+    `Приоритет: ${data.priority}${data.blocked ? " (работа остановлена)" : ""}`,
+    "",
+    "Описание:",
+    data.desc.trim(),
+  ];
+  return lines.filter((l) => l !== false && l !== "" || l === "").join("\n");
+}
+
+function renderSummary(data) {
+  const dl = $("summary");
+  dl.textContent = "";
+  const rows = [
+    ["ФИО", data.name],
+    ["Отдел", data.dept || "—"],
+    ["Email", data.email],
+    ["Телефон", data.phone || "—"],
+    ["Категория", data.category],
+    ["Место", data.location || "—"],
+    ["Приоритет", data.priority + (data.blocked ? " · работа остановлена" : "")],
+  ];
+  for (const [k, v] of rows) {
+    const dt = document.createElement("dt");
+    dt.textContent = k;
+    const dd = document.createElement("dd");
+    dd.textContent = v;
+    dl.append(dt, dd);
+  }
+}
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const data = readForm();
+  if (!validate(data)) {
+    const first = form.querySelector(".invalid");
+    if (first) first.focus();
+    return;
+  }
+
+  const btn = form.querySelector('button[type="submit"]');
+  btn.disabled = true;
+  btn.textContent = "Отправка...";
+  let ticket;
+  try {
+    // text/plain — простой запрос без предварительной проверки CORS, так Apps Script принимает данные со страницы
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(data)
+    });
+    const json = await res.json();
+    if (!json.ok) throw new Error("server");
+    ticket = json.ticket;
+  } catch (err) {
+    btn.textContent = "Не удалось отправить, попробуйте ещё раз";
+    setTimeout(() => { btn.textContent = "Отправить заявку"; btn.disabled = false; }, 3000);
+    return;
+  }
+  btn.textContent = "Отправить заявку";
+  btn.disabled = false;
+
+  lastText = buildText(ticket, data);
+  const subject = `Заявка ${ticket}: ${data.category}`;
+  lastMailto = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lastText)}`;
+
+  $("ticketNo").textContent = ticket;
+  renderSummary(data);
+  $("mailBtn").href = lastMailto;
+  toast.textContent = "";
+
+  formView.style.display = "none";
+  successView.style.display = "block";
+  successView.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+form.addEventListener("input", (e) => {
+  if (e.target.name) setError(e.target.name, "");
+});
+
+$("resetBtn").addEventListener("click", () => {
+  setTimeout(() => {
+    form.querySelectorAll(".invalid").forEach((el) => el.classList.remove("invalid"));
+    form.querySelectorAll(".error").forEach((el) => (el.textContent = ""));
+  }, 0);
+});
+
+$("copyBtn").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(lastText);
+    toast.textContent = "Текст заявки скопирован в буфер обмена.";
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = lastText;
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    toast.textContent = ok ? "Текст заявки скопирован." : "Не удалось скопировать. Выделите текст вручную.";
+  }
+});
+
+$("newBtn").addEventListener("click", () => {
+  successView.style.display = "none";
+  formView.style.display = "block";
+  form.reset();
+  form.elements["priority"].value = "Обычный";
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+</script>
+</body>
+</html>
