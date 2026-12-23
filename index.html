@@ -63,6 +63,9 @@ dt{color:var(--muted)}
 dd{margin:0;word-break:break-word}
 .toast{margin-top:12px;color:var(--ok);font-size:.9rem;min-height:1.2em}
 .note{margin-top:20px;font-size:.85rem;color:var(--muted)}
+.lookup-list{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:10px}
+.lookup-list li{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--bg)}
+.st{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.85rem;background:var(--chip);color:var(--accent);font-weight:600;margin-top:6px}
 </style>
 </head>
 <body>
@@ -160,6 +163,25 @@ dd{margin:0;word-break:break-word}
       <button type="button" class="ghost" id="newBtn">Новая заявка</button>
     </div>
     <div class="toast" id="toast"></div>
+  </section>
+
+  <section class="card" id="lookup">
+    <h2 style="margin:0 0 6px;font-size:1.2rem">Статус моих заявок</h2>
+    <p class="hint" style="margin:0 0 14px">Введите телефон и email, которые указывали в заявке.</p>
+    <form id="lookupForm" novalidate>
+      <div class="grid">
+        <div class="field">
+          <label for="lphone">Телефон <span class="req">*</span></label>
+          <input id="lphone" type="tel" placeholder="+7 900 000-00-00">
+        </div>
+        <div class="field">
+          <label for="lemail">Email <span class="req">*</span></label>
+          <input id="lemail" type="email" placeholder="ivanov@company.ru">
+        </div>
+      </div>
+      <div class="actions"><button type="submit">Показать заявки</button></div>
+    </form>
+    <div id="lookupResult" class="hint" style="margin-top:14px"></div>
   </section>
 
   <p class="note">Email службы поддержки задаётся в константе SUPPORT_EMAIL в коде страницы.</p>
@@ -340,6 +362,47 @@ $("copyBtn").addEventListener("click", async () => {
     const ok = document.execCommand("copy");
     ta.remove();
     toast.textContent = ok ? "Текст заявки скопирован." : "Не удалось скопировать. Выделите текст вручную.";
+  }
+});
+
+$("lookupForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const out = $("lookupResult");
+  const phone = $("lphone").value.trim();
+  const email = $("lemail").value.trim();
+  if (phone.replace(/\D/g, "").length < 10 || !EMAIL_RE.test(email)) {
+    out.textContent = "Введите телефон (не менее 10 цифр) и корректный email.";
+    return;
+  }
+  out.textContent = "Загружаем...";
+  try {
+    const url = API_URL + "?action=search&phone=" + encodeURIComponent(phone) +
+                "&email=" + encodeURIComponent(email);
+    const res = await fetch(url);
+    const json = await res.json();
+    if (!json.ok) { out.textContent = json.error || "Ошибка"; return; }
+    if (!json.items.length) { out.textContent = "Заявок с такими данными не найдено."; return; }
+
+    out.textContent = "";
+    const ul = document.createElement("ul");
+    ul.className = "lookup-list";
+    for (const it of json.items) {
+      const li = document.createElement("li");
+      const head = document.createElement("div");
+      head.style.fontWeight = "600";
+      head.textContent = it.number + " · " + it.category;
+      const meta = document.createElement("div");
+      meta.className = "hint";
+      meta.textContent = it.date + " · приоритет: " + it.priority;
+      const st = document.createElement("span");
+      st.className = "st";
+      st.textContent = it.status;
+      li.append(head, meta, st);
+      ul.append(li);
+    }
+    out.append(ul);
+  } catch {
+    out.textContent = "Не удалось загрузить заявки. Попробуйте позже.";
   }
 });
 
