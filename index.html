@@ -308,6 +308,15 @@ form.addEventListener("submit", async (e) => {
   successView.scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
+// Заглавные буквы в ФИО при уходе из поля (сервер тоже проверяет это)
+form.elements["name"].addEventListener("blur", (e) => {
+  e.target.value = e.target.value
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase()
+    .replace(/(^|[\s\-])(\S)/gu, (m, p, c) => p + c.toUpperCase());
+});
+
 form.addEventListener("input", (e) => {
   if (e.target.name) setError(e.target.name, "");
 });
